@@ -17,6 +17,7 @@ struct ConnectionEditPage {
   @State profile: ConnectionProfile = createEmptyConnectionProfile();
   @State groups: ConnectionGroup[] = [];
   @State isEditing: boolean = false;
+  @State importingKey: boolean = false;
   @State privateKeyStatus: string = '';
   @StorageProp('avoidStatusBarHeight') avoidStatusBarHeight: number = 0;
   @StorageProp('avoidNavigationBarHeight') avoidNavigationBarHeight: number = 0;
@@ -90,7 +91,15 @@ struct ConnectionEditPage {
     }
   }
 
+  onBackPress(): boolean {
+    return this.importingKey;
+  }
+
   async importPrivateKey(): Promise<void> {
+    if (this.importingKey) {
+      return;
+    }
+    this.importingKey = true;
     try {
       const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
@@ -102,15 +111,15 @@ struct ConnectionEditPage {
       }
 
       const keyDirectory: string = context.filesDir + '/ssh_keys';
-      if (!fs.accessSync(keyDirectory)) {
-        fs.mkdirSync(keyDirectory);
+      if (!await fs.access(keyDirectory)) {
+        await fs.mkdir(keyDirectory);
       }
       const destination: string = keyDirectory + '/profile_' + this.profile.id + '.key';
-      const source: fs.File = fs.openSync(selectedUris[0], fs.OpenMode.READ_ONLY);
+      const source: fs.File = await fs.open(selectedUris[0], fs.OpenMode.READ_ONLY);
       try {
-        fs.copyFileSync(source.fd, destination);
+        await fs.copyFile(source.fd, destination);
       } finally {
-        fs.closeSync(source);
+        await fs.close(source);
       }
 
       this.profile.privateKeyPath = destination;
@@ -119,6 +128,8 @@ struct ConnectionEditPage {
     } catch (error) {
       this.privateKeyStatus = this.t('edit.keyImportIncomplete');
       promptAction.showToast({ message: this.t('edit.keyImportFailed'), duration: 2200 });
+    } finally {
+      this.importingKey = false;
     }
   }
 
@@ -155,7 +166,9 @@ struct ConnectionEditPage {
     Column() {
       Row() {
         Button(this.t('common.back')).fontColor(AppTheme.controlText(this.themeMode))
-          .backgroundColor(AppTheme.controlBg(this.themeMode)).onClick(() => router.back())
+          .backgroundColor(AppTheme.controlBg(this.themeMode))
+          .enabled(!this.importingKey)
+          .onClick(() => router.back())
         Text(this.t(this.isEditing ? 'edit.titleEdit' : 'edit.titleNew'))
           .fontSize(24)
           .fontWeight(FontWeight.Bold)
@@ -234,6 +247,7 @@ struct ConnectionEditPage {
             Button(this.profile.privateKeyPath.length > 0 ? this.t('edit.reimportKey') : this.t('edit.importKey'))
               .width('100%')
               .fontColor(AppTheme.controlText(this.themeMode)).backgroundColor(AppTheme.controlBg(this.themeMode))
+              .enabled(!this.importingKey)
               .onClick(() => this.importPrivateKey())
               .margin({ bottom: 8 })
             TextInput({ text: this.profile.privateKeyPath, placeholder: this.t('edit.noKey') })
@@ -243,6 +257,7 @@ struct ConnectionEditPage {
               Button(this.t('edit.deleteKey'))
                 .width('100%')
                 .fontColor(AppTheme.dangerText(this.themeMode)).backgroundColor(this.chipBg())
+                .enabled(!this.importingKey)
                 .onClick(() => this.clearPrivateKey())
                 .margin({ bottom: 8 })
             }
@@ -317,6 +332,7 @@ struct ConnectionEditPage {
             .width('100%')
             .height(44)
             .fontColor(AppTheme.controlText(this.themeMode)).backgroundColor(AppTheme.controlBg(this.themeMode))
+            .enabled(!this.importingKey)
             .onClick(() => this.save())
         }
         .padding(16)

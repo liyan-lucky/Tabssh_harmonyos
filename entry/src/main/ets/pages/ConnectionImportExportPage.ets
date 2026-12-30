@@ -210,12 +210,12 @@ struct ConnectionImportExportPage {
     const cachePath: string = context.cacheDir + '/' + fileName;
     this.busy = true;
     try {
-      const output: fs.File = fs.openSync(cachePath,
+      const output: fs.File = await fs.open(cachePath,
         fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
       try {
-        fs.writeSync(output.fd, content);
+        await fs.write(output.fd, content);
       } finally {
-        fs.closeSync(output);
+        await fs.close(output);
       }
 
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
@@ -226,11 +226,11 @@ struct ConnectionImportExportPage {
         this.toast(this.t('import.exportCanceled'));
         return;
       }
-      const destination: fs.File = fs.openSync(destinationUris[0], fs.OpenMode.WRITE_ONLY);
+      const destination: fs.File = await fs.open(destinationUris[0], fs.OpenMode.WRITE_ONLY);
       try {
         await fs.copyFile(cachePath, destination.fd);
       } finally {
-        fs.closeSync(destination);
+        await fs.close(destination);
       }
       if (!await this.verifySavedText(destinationUris[0], content, cachePath + '.verify')) {
         this.statusText = this.t('import.exportVerifyFailed');
@@ -244,26 +244,29 @@ struct ConnectionImportExportPage {
       this.statusText = this.t('import.exportFailed');
       this.toast(this.t('import.exportFailedToast'));
     } finally {
-      if (fs.accessSync(cachePath)) {
-        fs.unlinkSync(cachePath);
+      try {
+        if (await fs.access(cachePath)) {
+          await fs.unlink(cachePath);
+        }
+      } finally {
+        this.busy = false;
       }
-      this.busy = false;
     }
   }
 
   private async verifySavedText(uri: string, expected: string, verifyPath: string): Promise<boolean> {
-    const source: fs.File = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+    const source: fs.File = await fs.open(uri, fs.OpenMode.READ_ONLY);
     try {
       await fs.copyFile(source.fd, verifyPath);
     } finally {
-      fs.closeSync(source);
+      await fs.close(source);
     }
     try {
-      const actual: string = fs.readTextSync(verifyPath);
+      const actual: string = await fs.readText(verifyPath);
       return actual === expected;
     } finally {
-      if (fs.accessSync(verifyPath)) {
-        fs.unlinkSync(verifyPath);
+      if (await fs.access(verifyPath)) {
+        await fs.unlink(verifyPath);
       }
     }
   }
